@@ -104,8 +104,16 @@ jobs:
           curl -fsS "${BASE}/Release" -o Release
           head -n 10 Release
           curl -fsS "${BASE}/InRelease" -o InRelease && echo "InRelease: OK"
-          curl -fsS "${BASE}/${APT_COMPONENT}/binary-amd64/Packages" -o Packages
+          # Nexus перестраивает индекс асинхронно — ждём, пока в Packages появится хеш нашего .deb
+          SUM=$(sha256sum "${{ steps.pack.outputs.deb_path }}" | cut -d' ' -f1)
+          for i in $(seq 1 30); do
+            curl -fsS "${BASE}/${APT_COMPONENT}/binary-amd64/Packages" -o Packages
+            grep -q "^SHA256: ${SUM}$" Packages && break
+            sleep 2
+          done
+          grep -q "^SHA256: ${SUM}$" Packages || { echo "Packages index is not updated"; exit 1; }
           grep -A2 "^Package: syspulse" Packages
+          echo "Packages index contains SHA256 ${SUM}"
 
       # ── 4. Verify: установка через apt в чистом ubuntu:22.04 ────────
       - name: Verify install via apt in Ubuntu container
