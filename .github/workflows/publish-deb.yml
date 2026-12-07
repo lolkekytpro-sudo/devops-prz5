@@ -80,6 +80,14 @@ jobs:
         run: |
           set -euo pipefail
           DEB="${{ steps.pack.outputs.deb_path }}"
+          VER="${{ steps.pack.outputs.pkg_ver }}"
+          API="http://${NEXUS_HOST}:8081/service/rest/v1"
+          # Nexus не перезаписывает пакет той же версии — удаляем прежнюю сборку, если есть
+          for ID in $(curl -fsS --user "${NEXUS_USER}:${NEXUS_PASSWORD}" \
+              "${API}/search?repository=syspulse&name=syspulse&version=${VER}" | jq -r '.items[].id'); do
+            curl -fsS -X DELETE --user "${NEXUS_USER}:${NEXUS_PASSWORD}" "${API}/components/${ID}"
+            echo "Removed previous syspulse ${VER} (${ID})"
+          done
           # Загрузка в hosted APT-репозиторий: POST файла в корень репозитория,
           # Nexus сам кладёт пакет в pool и перегенерирует Release/InRelease/Packages
           curl --fail --silent --show-error \
